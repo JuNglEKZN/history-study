@@ -103,6 +103,30 @@ try {
       if (q.kind === 'single') assert.equal(q.correct.length, 1);
     }
   }
+  const { COURSE_REWARD, courseQuestions, allRewardQuestions, questionReward, scoreQuestions } = await import(pathToFileURL(join(dir, 'rewards.ts')).href);
+  assert.equal(COURSE_REWARD, 5000);
+  assert.deepEqual(new Set(allRewardQuestions.map(q => q.id)), new Set(questions.map(q => q.id)));
+  for (const [id, course] of Object.entries(courses)) {
+    const group = courseQuestions[id];
+    const weight = group.reduce((sum, q) => sum + q.points, 0);
+    const ids = group.map(q => q.id);
+    assert.deepEqual(scoreQuestions(group), { earned: 0, possible: 5000 });
+    assert.deepEqual(scoreQuestions(group, ids), { earned: 5000, possible: 5000 });
+    assert.deepEqual(scoreQuestions(group, [...ids, ...ids, 'unknown-old-id']), { earned: 5000, possible: 5000 });
+    for (const q of group) {
+      const reward = questionReward(q.id);
+      assert(Number.isInteger(reward) && reward > 0);
+      assert(Math.abs(reward - 5000 * q.points / weight) < 1, q.id + ': пропорция');
+    }
+    for (const paragraph of course.paragraphs) {
+      const score = scoreQuestions(paragraph.questions);
+      const lessonWeight = paragraph.questions.reduce((sum, q) => sum + q.points, 0);
+      assert(Math.abs(score.possible - 5000 * lessonWeight / weight) < 1, paragraph.id + ': итог параграфа');
+    }
+    console.log(`${course.title}: ${weight} прежних баллов → 5000 ₽`);
+  }
+  assert.deepEqual(scoreQuestions(allRewardQuestions, questions.map(q => q.id)), { earned: 10000, possible: 10000 });
+  assert.equal(scoreQuestions(allRewardQuestions, [questions[0].id]).earned, questionReward(questions[0].id), 'Награда без порога 500');
   console.log(`Всего: ${allParagraphs.length} тем, ${reviewCount} вопросов подготовки, ${dateCount} дат в темах, ${questions.length} заданий с очками.`);
   warnings.forEach(warning => console.warn('Примечание: ' + warning));
   console.log('Аудит данных пройден.');

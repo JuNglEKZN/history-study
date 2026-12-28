@@ -31,8 +31,9 @@ def sections(page, course_title):
 def hero_layout(page):
     page.evaluate("document.fonts.ready")
     expect(page.locator(".hero-card h2")).to_be_visible()
-    expect(page.get_by_role("progressbar", name="Прогресс по баллам")).to_be_visible()
-    assert "₽" not in page.locator(".course-progress").inner_text()
+    expect(page.get_by_role("progressbar", name="Учебная награда за курс")).to_be_visible()
+    assert "₽" in page.locator(".course-progress").inner_text()
+    expect(page.locator(".course-points-possible")).to_have_text("5 000 ₽")
     assert page.locator(".course-progress-values").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
     assert page.evaluate('document.fonts.check("400 16px Golos", "История")')
     assert page.locator(".hero-card .hero-question").evaluate(

@@ -2,10 +2,11 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 import { type StudyParagraph, type Question } from './data/history6';
 import { controlWork1 } from './data/controlWork1';
 import { type ChapterRecord } from './data/knowledgeBase';
-import { courses, allParagraphs, paragraphPages, sourcePageLabel, type Course, type CourseId } from './data/courses';
+import { courses, paragraphPages, sourcePageLabel, type Course, type CourseId } from './data/courses';
 import { type ExamPreparation } from './data/examPreparation';
 import { buildTimeline, timelineYearStart } from './data/timeline';
 import { AtlasIcon, MapBanner } from './AtlasVisuals';
+import { allRewardQuestions, courseQuestions, questionReward, scoreQuestions } from './data/rewards';
 
 type Tab = 'today' | 'topics' | 'timeline';
 type View = 'tabs' | 'paragraph' | 'control' | 'settings';
@@ -35,17 +36,6 @@ function loadProfile(): Profile {
 
 function ProgressBar({ value, label = 'Накопления', valueText }: { value: number; label?: string; valueText?: string }) {
   return <div className="progress-track" role="progressbar" aria-label={label} aria-valuetext={valueText} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(100, Math.max(0, value)))}><div className="progress-fill" style={{ width: `${Math.min(100, Math.max(0, value))}%` }} /></div>;
-}
-
-function scoreQuestions(questions: Question[], earnedIds: string[]) {
-  return questions.reduce((score, question) => ({
-    earned: score.earned + (earnedIds.includes(question.id) ? question.points : 0),
-    possible: score.possible + question.points,
-  }), { earned: 0, possible: 0 });
-}
-
-function formatPoints(value: number) {
-  return new Intl.NumberFormat('ru-RU').format(value);
 }
 
 function formatMoney(value: number) {
@@ -80,17 +70,11 @@ function App() {
     window.scrollTo(0, 0);
   }, [view, tab, courseId, selectedParagraph.id]);
 
-  const allQuestions = [...allParagraphs.flatMap((paragraph) => paragraph.questions), ...controlWork1.variants.flatMap((variant) => variant.questions)];
-  const earnedPoints = allQuestions
-    .filter((question) => profile.earnedQuestionIds.includes(question.id))
-    .reduce((total, question) => total + question.points, 0);
-  const courseQuestions = [...course.paragraphs.flatMap(paragraph => paragraph.questions),
-    ...(courseId === 'world' ? controlWork1.variants.flatMap(variant => variant.questions) : [])];
-  const courseScore = scoreQuestions(courseQuestions, profile.earnedQuestionIds);
-  const completedQuestions = selectedParagraph.questions.filter((question) => profile.earnedQuestionIds.includes(question.id)).length;
-  const remainingPoints = selectedParagraph.questions
-    .filter((question) => !profile.earnedQuestionIds.includes(question.id))
-    .reduce((sum, question) => sum + question.points, 0);
+  const yearScore = scoreQuestions(allRewardQuestions, profile.earnedQuestionIds);
+  const courseScore = scoreQuestions(courseQuestions[courseId], profile.earnedQuestionIds);
+  const completedQuestions = selectedParagraph.questions.filter(question => profile.earnedQuestionIds.includes(question.id)).length;
+  const paragraphScore = scoreQuestions(selectedParagraph.questions, profile.earnedQuestionIds);
+  const remainingReward = paragraphScore.possible - paragraphScore.earned;
 
   const award = (question: Question) => {
     setProfile((current) => current.earnedQuestionIds.includes(question.id)
@@ -106,7 +90,7 @@ function App() {
     titleTapTimes.current = [...titleTapTimes.current, now].filter((time) => now - time < 2200);
     if (titleTapTimes.current.length < 7) return;
     titleTapTimes.current = [];
-    if (window.confirm('Сбросить только очки за задания? Цель и накопления останутся без изменений.')) {
+    if (window.confirm('Сбросить учебные награды и отметки выполнения? Цель и накопления из других источников останутся без изменений.')) {
       setProfile((current) => ({ ...current, earnedQuestionIds: [] }));
     }
   };
@@ -131,7 +115,7 @@ function App() {
           <button className="course-title-trigger" onClick={handleTestReset} aria-label="Название курса">{course.title}</button>
         </div>
         <button className="goal-pill" onClick={() => setView('settings')} aria-label="Открыть цель и накопления">
-          <AtlasIcon name="settings" /> <span title="Баллы по всем курсам">Всего {earnedPoints} очков</span>
+          <AtlasIcon name="settings" /> <span title={`За учебный год: ${formatMoney(yearScore.earned)} из ${formatMoney(yearScore.possible)}`}>Всего {formatMoney(yearScore.earned)}</span>
         </button>
       </header>
 
@@ -143,7 +127,7 @@ function App() {
         <TodayScreen
           courseScore={courseScore}
           completedQuestions={completedQuestions}
-          remainingPoints={remainingPoints}
+          remainingReward={remainingReward}
           paragraph={selectedParagraph}
           chapter={selectedChapter}
           onContinue={() => setView('paragraph')}
@@ -162,18 +146,18 @@ function App() {
   );
 }
 
-function TodayScreen({ courseScore, completedQuestions, remainingPoints, paragraph, chapter, onContinue, onControl }: {
-  courseScore: { earned: number; possible: number }; completedQuestions: number; remainingPoints: number; paragraph: StudyParagraph; chapter: ChapterRecord; onContinue: () => void; onControl?: () => void;
+function TodayScreen({ courseScore, completedQuestions, remainingReward, paragraph, chapter, onContinue, onControl }: {
+  courseScore: { earned: number; possible: number }; completedQuestions: number; remainingReward: number; paragraph: StudyParagraph; chapter: ChapterRecord; onContinue: () => void; onControl?: () => void;
 }) {
   const remaining = paragraph.questions.length - completedQuestions;
   const progress = courseScore.possible > 0 ? courseScore.earned / courseScore.possible * 100 : 0;
   return <section className="screen-content">
     <section className="course-progress" aria-label="Прогресс обучения">
-      <div className="course-progress-head"><span>Баллы за курс</span><strong>{Math.round(progress)}%</strong></div>
+      <div className="course-progress-head"><span>Заработано за курс</span><strong>{Math.round(progress)}%</strong></div>
       <div className="course-progress-values">
-        <strong className="course-points-earned">{formatPoints(courseScore.earned)}</strong>
-        <ProgressBar value={progress} label="Прогресс по баллам" valueText={`${courseScore.earned} из ${courseScore.possible} баллов`} />
-        <span className="course-points-possible">{formatPoints(courseScore.possible)}</span>
+        <strong className="course-points-earned">{formatMoney(courseScore.earned)}</strong>
+        <ProgressBar value={progress} label="Учебная награда за курс" valueText={`${courseScore.earned} из ${courseScore.possible} ₽`} />
+        <span className="course-points-possible">{formatMoney(courseScore.possible)}</span>
       </div>
     </section>
 
@@ -184,7 +168,7 @@ function TodayScreen({ courseScore, completedQuestions, remainingPoints, paragra
       <button className="primary-button" onClick={onContinue}>
         {completedQuestions ? 'Продолжить тему' : 'Начать тему'} <AtlasIcon name="arrow" />
       </button>
-      <span className="hint">{remaining ? `${remaining} заданий · до +${remainingPoints} очков` : 'Все задания выполнены'}</span></div>
+      <span className="hint">{remaining ? `${remaining} заданий · до +${formatMoney(remainingReward)}` : 'Все задания выполнены'}</span></div>
     </section>
 
     <section className="small-card">
@@ -196,7 +180,7 @@ function TodayScreen({ courseScore, completedQuestions, remainingPoints, paragra
       <div><strong>Проверочная работа №1</strong><p>Два варианта · 10 заданий</p></div>
       <AtlasIcon name="chevron" className="chevron" />
     </button>}
-    <p className="footer-note">Очки начисляются за верно выполненное задание один раз.</p>
+    <p className="footer-note">Награда за верно выполненное задание начисляется один раз.</p>
   </section>;
 }
 
@@ -214,7 +198,7 @@ function TopicsScreen({ course, selectedId, earnedIds, onOpen }: { course: Cours
         const current = paragraph.id === selectedId;
         return <button className={`topic-row${paragraph.state === 'indexed' ? ' is-coming' : ''}${current ? ' is-current' : ''}`} key={paragraph.id} onClick={() => onOpen(paragraph.id)} disabled={paragraph.state === 'indexed'} aria-current={current ? 'true' : undefined}>
         <span className="topic-index">§ {paragraph.number}</span>
-        <div><strong>{paragraph.title}</strong><small>С. {paragraph.textbookPages[0]}–{paragraph.textbookPages[1]}{score && <> · <span className="topic-points">{formatPoints(score.earned)} из {formatPoints(score.possible)} баллов</span></>}</small>{completed && <span className="topic-completed"><AtlasIcon name="check" /> Пройдено</span>}</div>
+        <div><strong>{paragraph.title}</strong><small>С. {paragraph.textbookPages[0]}–{paragraph.textbookPages[1]}{score && <> · <span className="topic-points">{new Intl.NumberFormat('ru-RU').format(score.earned)} из {formatMoney(score.possible)}</span></>}</small>{completed && <span className="topic-completed"><AtlasIcon name="check" /> Пройдено</span>}</div>
         <AtlasIcon name="chevron" className="chevron" />
       </button>;
       })}
@@ -246,7 +230,7 @@ function PreparationSection({ preparation, paragraph }: { preparation: ExamPrepa
   ];
   return <section className="section-block preparation-section" id="exam-preparation">
     <h2>Что могут спросить на контрольной или следующем уроке</h2>
-    <p className="muted">Сначала ответь самостоятельно, затем раскрой образец. Это подсказки для повторения, не тест и не начисление очков.</p>
+    <p className="muted">Сначала ответь самостоятельно, затем раскрой образец. Это подсказки для повторения, без начисления награды.</p>
     {groups.map(group => <div key={group.title} className="preparation-group">
       <h3>{group.title}</h3>
       <div className="term-grid">
@@ -287,8 +271,8 @@ function ParagraphScreen({ course, paragraph, chapter, onBack, profile, award, p
 
       {preparation && <PreparationSection preparation={preparation} paragraph={paragraph} />}
 
-      {tests.length > 0 && <section className="section-block"><div className="section-title-row"><h2>Проверь себя</h2><span className="points-badge">+{tests.reduce((sum, question) => sum + question.points, 0)} очков</span></div><p className="muted">Закрепи главное после изучения темы.</p>{renderQuestions(tests)}</section>}
-      {controls.length > 0 && <section className="section-block"><div className="section-title-row"><h2>Контрольные вопросы</h2><span className="points-badge">+{controls.reduce((sum, question) => sum + question.points, 0)} очков</span></div><p className="muted">Ответь по учебнику и сверь себя с опорными пунктами.</p>{renderQuestions(controls)}</section>}
+      {tests.length > 0 && <section className="section-block"><div className="section-title-row"><h2>Проверь себя</h2><span className="points-badge">+{formatMoney(scoreQuestions(tests).possible)}</span></div><p className="muted">Закрепи главное после изучения темы.</p>{renderQuestions(tests)}</section>}
+      {controls.length > 0 && <section className="section-block"><div className="section-title-row"><h2>Контрольные вопросы</h2><span className="points-badge">+{formatMoney(scoreQuestions(controls).possible)}</span></div><p className="muted">Ответь по учебнику и сверь себя с опорными пунктами.</p>{renderQuestions(controls)}</section>}
 
       <nav className="paragraph-navigation" aria-label="Соседние параграфы">
         {previous && <button className="small-card" onClick={() => onNavigate(previous.id)}><AtlasIcon name="back" /><div><strong>§ {previous.number}</strong><p>{previous.title}</p></div></button>}
@@ -301,7 +285,7 @@ function ParagraphScreen({ course, paragraph, chapter, onBack, profile, award, p
 function ControlWorkScreen({ onBack, profile, award }: { onBack: () => void; profile: Profile; award: (question: Question) => void }) {
   const [variantId, setVariantId] = useState<'v1' | 'v2'>('v1');
   const variant = controlWork1.variants.find((item) => item.id === variantId)!;
-  const totalPoints = variant.questions.reduce((sum, question) => sum + question.points, 0);
+  const totalReward = scoreQuestions(variant.questions).possible;
   return <main className="detail-shell">
     <header className="detail-header"><button onClick={onBack} className="back-button" aria-label="Назад"><AtlasIcon name="back" /></button><span>Проверочная работа</span></header>
     <section className="detail-content">
@@ -311,12 +295,14 @@ function ControlWorkScreen({ onBack, profile, award }: { onBack: () => void; pro
       <div className="variant-switch" role="tablist" aria-label="Вариант проверочной работы">
         {controlWork1.variants.map((item) => <button role="tab" aria-selected={variantId === item.id} className={variantId === item.id ? 'active' : ''} key={item.id} onClick={() => setVariantId(item.id)}>{item.label}</button>)}
       </div>
-      <section className="section-block"><div className="section-title-row"><h2>{variant.label}</h2><span className="points-badge">+{totalPoints} очков</span></div><p className="muted">Очки за выполненное задание начисляются один раз.</p>{variant.questions.map((question) => <QuestionCard key={question.id} question={question} solved={profile.earnedQuestionIds.includes(question.id)} onCorrect={() => award(question)} />)}</section>
+      <section className="section-block"><div className="section-title-row"><h2>{variant.label}</h2><span className="points-badge">+{formatMoney(totalReward)}</span></div><p className="muted">Награда за выполненное задание начисляется один раз.</p>{variant.questions.map((question) => <QuestionCard key={question.id} question={question} solved={profile.earnedQuestionIds.includes(question.id)} onCorrect={() => award(question)} />)}</section>
     </section>
   </main>;
 }
 
 function QuestionCard({ question, solved, onCorrect }: { question: Question; solved: boolean; onCorrect: () => void }) {
+  const [previouslySolved] = useState(solved);
+  const reward = questionReward(question.id);
   const [selection, setSelection] = useState<number[]>([]);
   const [order, setOrder] = useState<string[]>([]);
   const [answerText, setAnswerText] = useState('');
@@ -349,7 +335,7 @@ function QuestionCard({ question, solved, onCorrect }: { question: Question; sol
   const canCheck = question.kind === 'order' ? order.length === question.options.length : question.kind === 'number' ? answerText.trim().length > 0 : question.kind === 'self-check' ? answerText.trim().length > 0 : selection.length > 0;
 
   return <article className={`question-card ${result ?? ''}`}>
-    <div className="question-top"><span>{question.title}</span><b>+{question.points}</b></div>
+    <div className="question-top"><span>{question.title}</span><b>+{formatMoney(reward)}</b></div>
     <h3>{question.prompt}</h3>{question.source && <small className="muted source-citation">Учебник · с. {question.source.page}</small>}
     {question.kind === 'order' && <p className="order-hint">Нажимай на события в нужной последовательности. Нажми повторно, чтобы убрать.</p>}
     {(question.kind === 'single' || question.kind === 'multiple' || question.kind === 'order') && <div className="answer-list">
@@ -370,21 +356,21 @@ function QuestionCard({ question, solved, onCorrect }: { question: Question; sol
     </div>}
     {question.kind === 'number' && <input className="number-answer" inputMode="numeric" value={answerText} onChange={(event) => setAnswerText(event.target.value)} placeholder="Введи число" />}
     {question.kind === 'self-check' && <><textarea className="free-answer" value={answerText} onChange={(event) => setAnswerText(event.target.value)} placeholder="Напиши свой ответ" rows={5} />{selfCheckVisible && <div className="self-check"><strong>Проверь, есть ли в ответе:</strong><ul>{question.checklist.map((item) => <li key={item}>{item}</li>)}</ul></div>}</>}
-    {result && question.kind !== 'self-check' && <div className={`feedback ${result}`} role="status"><strong>{result === 'correct' ? (solved ? 'Уже выполнено' : `Верно · +${question.points} очков`) : 'Пока не так'}</strong><p>{result === 'correct' ? question.explanation : 'Проверь ответ и попробуй ещё раз — очки не списываются.'}</p></div>}
+    {result && question.kind !== 'self-check' && <div className={`feedback ${result}`} role="status"><strong>{result === 'correct' ? (previouslySolved ? 'Уже выполнено' : `Верно · +${formatMoney(reward)}`) : 'Пока не так'}</strong><p>{result === 'correct' ? question.explanation : 'Проверь ответ и попробуй ещё раз — награда не уменьшается.'}</p></div>}
     {!solved && question.kind !== 'self-check' && <button className="check-button" disabled={!canCheck} onClick={check}>{result === 'wrong' ? 'Попробовать ещё раз' : 'Проверить'}</button>}
-    {!solved && question.kind === 'self-check' && (selfCheckVisible ? <button className="check-button" onClick={() => { setResult('correct'); onCorrect(); }}>Я сверил(а) ответ · +{question.points}</button> : <button className="check-button" disabled={!canCheck} onClick={check}>Показать чек-лист</button>)}
-    {solved && question.kind === 'self-check' && <div className="feedback correct" role="status"><strong>Уже выполнено</strong><p>Самопроверка отмечена.</p></div>}
+    {!solved && question.kind === 'self-check' && (selfCheckVisible ? <button className="check-button" onClick={() => { setResult('correct'); onCorrect(); }}>Я сверил(а) ответ · +{formatMoney(reward)}</button> : <button className="check-button" disabled={!canCheck} onClick={check}>Показать чек-лист</button>)}
+    {solved && question.kind === 'self-check' && <div className="feedback correct" role="status"><strong>{previouslySolved ? 'Уже выполнено' : `Ответ сверён · +${formatMoney(reward)}`}</strong><p>Самопроверка отмечена.</p></div>}
   </article>;
 }
 
 function SettingsScreen({ profile, onSave, onBack }: { profile: Profile; onSave: (profile: Profile) => void; onBack: () => void }) {
   const [draft, setDraft] = useState(profile);
-  const earnedPoints = [...allParagraphs.flatMap((paragraph) => paragraph.questions), ...controlWork1.variants.flatMap((variant) => variant.questions)].filter((q) => profile.earnedQuestionIds.includes(q.id)).reduce((sum, q) => sum + q.points, 0);
-  const studySavings = Math.floor(earnedPoints / 500) * 500;
+  const yearScore = scoreQuestions(allRewardQuestions, profile.earnedQuestionIds);
+  const studySavings = yearScore.earned;
   const total = Math.max(0, draft.externalSavings) + studySavings;
   const progress = draft.goalAmount > 0 ? total / draft.goalAmount * 100 : 0;
   const submit = (event: FormEvent) => { event.preventDefault(); onSave({ ...profile, ...draft, goalAmount: Math.max(0, draft.goalAmount), externalSavings: Math.max(0, draft.externalSavings) }); onBack(); };
-  return <main className="settings-shell"><header className="detail-header"><button className="back-button" aria-label="Назад" onClick={onBack}><AtlasIcon name="back" /></button><span>Цель и накопления</span></header><form className="settings-form" onSubmit={submit}><section className="goal-summary"><p>{draft.goalName || 'Моя цель'}</p><strong>{formatMoney(total)}</strong><div><span>из {formatMoney(Math.max(0, draft.goalAmount))}</span><b>{Math.round(progress)}%</b></div><ProgressBar value={progress} /></section><p className="lead">Настройки хранятся только на этом устройстве.</p><label>Название цели<input value={draft.goalName} onChange={(e) => setDraft({ ...draft, goalName: e.target.value })} /></label><label>Сумма цели, ₽<input inputMode="numeric" type="number" min="0" value={draft.goalAmount} onChange={(e) => setDraft({ ...draft, goalAmount: Number(e.target.value) })} /></label><label>Уже накоплено из других источников, ₽<input inputMode="numeric" type="number" min="0" value={draft.externalSavings} onChange={(e) => setDraft({ ...draft, externalSavings: Number(e.target.value) })} /></label><section className="study-savings"><span>Заработано учёбой</span><strong>{formatMoney(studySavings)}</strong><small>500 очков = 500 ₽. Повторное выполнение не приносит новых очков.</small></section><button className="primary-button" type="submit">Сохранить</button></form></main>;
+  return <main className="settings-shell"><header className="detail-header"><button className="back-button" aria-label="Назад" onClick={onBack}><AtlasIcon name="back" /></button><span>Цель и накопления</span></header><form className="settings-form" onSubmit={submit}><section className="goal-summary"><p>{draft.goalName || 'Моя цель'}</p><strong>{formatMoney(total)}</strong><div><span>из {formatMoney(Math.max(0, draft.goalAmount))}</span><b>{Math.round(progress)}%</b></div><ProgressBar value={progress} /></section><p className="lead">Настройки хранятся только на этом устройстве.</p><label>Название цели<input value={draft.goalName} onChange={(e) => setDraft({ ...draft, goalName: e.target.value })} /></label><label>Сумма цели, ₽<input inputMode="numeric" type="number" min="0" value={draft.goalAmount} onChange={(e) => setDraft({ ...draft, goalAmount: Number(e.target.value) })} /></label><label>Уже накоплено из других источников, ₽<input inputMode="numeric" type="number" min="0" value={draft.externalSavings} onChange={(e) => setDraft({ ...draft, externalSavings: Number(e.target.value) })} /></label><section className="study-savings"><span>Заработано учёбой</span><strong>{formatMoney(studySavings)}</strong><small>Из {formatMoney(yearScore.possible)} за учебный год. Учебная награда выплачивается родителем; повторное выполнение не приносит новой награды.</small></section><button className="primary-button" type="submit">Сохранить</button></form></main>;
 }
 
 export default App;
