@@ -1,7 +1,10 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { activeParagraph, history6, paragraphs, type Question } from './data/history6';
+import { type StudyParagraph, type Question } from './data/history6';
 import { controlWork1 } from './data/controlWork1';
-import { knowledgeBase } from './data/knowledgeBase';
+import { type ChapterRecord } from './data/knowledgeBase';
+import { courses, allParagraphs, paragraphPages, sourcePageLabel, type Course, type CourseId } from './data/courses';
+import { type ExamPreparation } from './data/examPreparation';
+import { buildTimeline, timelineYearStart } from './data/timeline';
 
 type Tab = 'today' | 'topics' | 'timeline';
 type View = 'tabs' | 'paragraph' | 'control' | 'settings';
@@ -41,16 +44,31 @@ function App() {
   const [tab, setTab] = useState<Tab>('today');
   const [view, setView] = useState<View>('tabs');
   const [profile, setProfile] = useState<Profile>(loadProfile);
-  const [selectedParagraphId, setSelectedParagraphId] = useState('from-antiquity');
+  const [courseId, setCourseId] = useState<CourseId>(() => {
+    try { return localStorage.getItem('history-study-course') === 'russia' ? 'russia' : 'world'; } catch { return 'world'; }
+  });
+  const [selectedIds, setSelectedIds] = useState<Record<CourseId, string>>({
+    world: courses.world.paragraphs[0].id, russia: courses.russia.paragraphs[0].id,
+  });
+  const course = courses[courseId];
+  const setSelectedParagraphId = (id: string) => setSelectedIds(previous => ({ ...previous, [courseId]: id }));
   const titleTapTimes = useRef<number[]>([]);
-  const selectedParagraph = paragraphs.find((paragraph) => paragraph.id === selectedParagraphId) ?? activeParagraph;
-  const selectedChapter = knowledgeBase.chapters.find((chapter) => chapter.lessons.some((lesson) => lesson.id === selectedParagraph.id)) ?? knowledgeBase.chapters[0];
+  const selectedParagraph = course.paragraphs.find((paragraph) => paragraph.id === selectedIds[courseId]) ?? course.paragraphs[0];
+  const selectedChapter = course.chapters.find((chapter) => chapter.lessons.some((lesson) => lesson.id === selectedParagraph.id)) ?? course.chapters[0];
 
   useEffect(() => {
-    localStorage.setItem('history-study-profile', JSON.stringify(profile));
+    try { localStorage.setItem('history-study-profile', JSON.stringify(profile)); } catch { /* local storage can be disabled */ }
   }, [profile]);
 
-  const allQuestions = [...paragraphs.flatMap((paragraph) => paragraph.questions), ...controlWork1.variants.flatMap((variant) => variant.questions)];
+  useEffect(() => {
+    try { localStorage.setItem('history-study-course', courseId); } catch { /* local storage can be disabled */ }
+  }, [courseId]);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [view, tab, courseId, selectedParagraph.id]);
+
+  const allQuestions = [...allParagraphs.flatMap((paragraph) => paragraph.questions), ...controlWork1.variants.flatMap((variant) => variant.questions)];
   const earnedPoints = allQuestions
     .filter((question) => profile.earnedQuestionIds.includes(question.id))
     .reduce((total, question) => total + question.points, 0);
@@ -82,7 +100,9 @@ function App() {
   };
 
   if (view === 'paragraph') {
-    return <ParagraphScreen paragraph={selectedParagraph} onBack={() => setView('tabs')} profile={profile} award={award} />;
+    const position = course.paragraphs.findIndex(paragraph => paragraph.id === selectedParagraph.id);
+    return <ParagraphScreen key={selectedParagraph.id} course={course} paragraph={selectedParagraph} chapter={selectedChapter} onBack={() => setView('tabs')} profile={profile} award={award}
+      previous={course.paragraphs[position - 1]} next={course.paragraphs[position + 1]} onNavigate={setSelectedParagraphId} />;
   }
   if (view === 'control') {
     return <ControlWorkScreen onBack={() => setView('tabs')} profile={profile} award={award} />;
@@ -95,13 +115,17 @@ function App() {
     <main className="app-shell">
       <header className="app-header">
         <div>
-          <button className="course-title-trigger" onClick={handleTestReset} aria-label="Название курса">{history6.title}</button>
+          <button className="course-title-trigger" onClick={handleTestReset} aria-label="Название курса">{course.title}</button>
           <h1>{tab === 'today' ? 'Сегодня' : tab === 'topics' ? 'Темы' : 'Шкала времени'}</h1>
         </div>
         <button className="goal-pill" onClick={() => setView('settings')} aria-label="Открыть цель и накопления">
           <span>◉</span> {earnedPoints} очков
         </button>
       </header>
+
+      <div className="variant-switch course-switch" aria-label="Учебный курс">
+        {(Object.values(courses)).map(item => <button key={item.id} className={courseId === item.id ? 'active' : ''} aria-pressed={courseId === item.id} onClick={() => setCourseId(item.id)}>{item.shortTitle}</button>)}
+      </div>
 
       {tab === 'today' && (
         <TodayScreen
@@ -114,13 +138,14 @@ function App() {
           remainingPoints={remainingPoints}
           paragraph={selectedParagraph}
           chapter={selectedChapter}
+          courseId={courseId}
           onContinue={() => setView('paragraph')}
           onSettings={() => setView('settings')}
-          onControl={() => setView('control')}
+          onControl={courseId === 'world' ? () => setView('control') : undefined}
         />
       )}
-      {tab === 'topics' && <TopicsScreen onOpen={(paragraphId) => { setSelectedParagraphId(paragraphId); setView('paragraph'); }} />}
-      {tab === 'timeline' && <TimelineScreen onOpenParagraph={(paragraphId) => { setSelectedParagraphId(paragraphId); setView('paragraph'); }} />}
+      {tab === 'topics' && <TopicsScreen course={course} onOpen={(paragraphId) => { setSelectedParagraphId(paragraphId); setView('paragraph'); }} />}
+      {tab === 'timeline' && <TimelineScreen course={course} onOpenParagraph={(paragraphId) => { setSelectedParagraphId(paragraphId); setView('paragraph'); }} />}
 
       <nav className="tab-bar" aria-label="Основная навигация">
         <button className={tab === 'today' ? 'active' : ''} onClick={() => setTab('today')}><span>◷</span>Сегодня</button>
@@ -131,8 +156,8 @@ function App() {
   );
 }
 
-function TodayScreen({ goalName, goalAmount, goalProgress, totalSavings, earnedPoints, completedQuestions, remainingPoints, paragraph, chapter, onContinue, onSettings, onControl }: {
-  goalName: string; goalAmount: number; goalProgress: number; totalSavings: number; earnedPoints: number; completedQuestions: number; remainingPoints: number; paragraph: typeof activeParagraph; chapter: typeof knowledgeBase.chapters[number]; onContinue: () => void; onSettings: () => void; onControl: () => void;
+function TodayScreen({ goalName, goalAmount, goalProgress, totalSavings, earnedPoints, completedQuestions, remainingPoints, paragraph, chapter, courseId, onContinue, onSettings, onControl }: {
+  goalName: string; goalAmount: number; goalProgress: number; totalSavings: number; earnedPoints: number; completedQuestions: number; remainingPoints: number; paragraph: StudyParagraph; chapter: ChapterRecord; courseId: CourseId; onContinue: () => void; onSettings: () => void; onControl?: () => void;
 }) {
   const remaining = paragraph.questions.length - completedQuestions;
   return <section className="screen-content">
@@ -146,7 +171,7 @@ function TodayScreen({ goalName, goalAmount, goalProgress, totalSavings, earnedP
       <p className="paragraph-number">§ {paragraph.number}</p>
       <h2>{paragraph.title}</h2>
       <p>{paragraph.introQuestion}</p>
-      <div className="hero-art" aria-hidden="true"><span>VIII</span><i>→</i><span>XI</span></div>
+      <div className="hero-art" aria-hidden="true"><span>{courseId === 'world' ? 'VIII' : 'IX'}</span><i>→</i><span>{courseId === 'world' ? 'XI' : 'XVI'}</span></div>
       <button className="primary-button" onClick={onContinue}>
         {completedQuestions ? 'Продолжить тему' : 'Начать тему'} <span>→</span>
       </button>
@@ -158,22 +183,23 @@ function TodayScreen({ goalName, goalAmount, goalProgress, totalSavings, earnedP
       <div><strong>Вернись к пройденному</strong><p>Повторение появится здесь после нескольких тем.</p></div>
       <span className="chevron">›</span>
     </section>
-    <button className="small-card control-card" onClick={onControl}>
+    {onControl && <button className="small-card control-card" onClick={onControl}>
       <span className="icon-bubble">✓</span>
       <div><strong>Проверочная работа №1</strong><p>Два варианта · 10 заданий</p></div>
       <span className="chevron">›</span>
-    </button>
+    </button>}
     <p className="footer-note">Очки начисляются за верно выполненное задание один раз.</p>
   </section>;
 }
 
-function TopicsScreen({ onOpen }: { onOpen: (paragraphId: string) => void }) {
+function TopicsScreen({ course, onOpen }: { course: Course; onOpen: (paragraphId: string) => void }) {
   return <section className="screen-content">
-    <p className="lead">Все 24 параграфа курса уже собраны в структуру. Открыты темы, для которых проверены объяснение и задания.</p>
-    {knowledgeBase.chapters.map((chapter) => <section className="chapter-card" key={chapter.id}>
+    <p className="lead">{course.textbook}<br />{course.chapters.length} глав · {course.paragraphs.length} учебных тем</p>
+    {course.chapters.map((chapter, i) => <section className="chapter-card" key={chapter.id}>
       <div className="chapter-heading"><span>Глава {chapter.number}</span><strong>{chapter.title}</strong></div>
+      <details className="chapter-overview"><summary>Главное из главы</summary><p>{course.chapterOverview[i]}</p></details>
       {chapter.lessons.map((paragraph) => {
-        const questionCount = paragraphs.find((item) => item.id === paragraph.id)?.questions.length;
+        const questionCount = course.paragraphs.find((item) => item.id === paragraph.id)?.questions.length;
         return <button className={`topic-row ${paragraph.state === 'indexed' ? 'is-coming' : ''}`} key={paragraph.id} onClick={() => onOpen(paragraph.id)} disabled={paragraph.state === 'indexed'}>
         <div className="topic-index">{paragraph.number}</div>
         <div><strong>{paragraph.title}</strong><small>{paragraph.state === 'ready' ? `${questionCount} заданий · 6 класс` : `Учебник: с. ${paragraph.textbookPages[0]}–${paragraph.textbookPages[1]}`}</small></div>
@@ -181,61 +207,17 @@ function TopicsScreen({ onOpen }: { onOpen: (paragraphId: string) => void }) {
       </button>;
       })}
     </section>) }
-    <section className="source-notice"><span>✓</span><div><strong>Учебный материал — отдельно</strong><p>Новые темы можно добавлять в данные курса, не меняя экран приложения.</p></div></section>
   </section>;
 }
 
-function TimelineScreen({ onOpenParagraph }: { onOpenParagraph: (paragraphId: string) => void }) {
-  // Одна историческая запись может встречаться в нескольких параграфах.
-  // Объединяем только заранее подтверждённые смысловые дубли; одинаковый год сам по себе
-  // не считается дублем, потому что в один год могли произойти разные события.
-  const duplicateEventIds: Record<string, string> = {
-    'from-antiquity:476': 'fall-western-rome-476',
-    'europe-9-11:476': 'fall-western-rome-476',
-    'rise-of-islam:622': 'hijra-622',
-    'europe-9-11:622': 'hijra-622',
-    'clovis-to-charlemagne:732': 'poitiers-732',
-    'europe-9-11:732': 'poitiers-732',
-    'clovis-to-charlemagne:800': 'charlemagne-emperor-800',
-    'europe-9-11:800': 'charlemagne-emperor-800',
-    'clovis-to-charlemagne:843': 'verdun-843',
-    'europe-9-11:843': 'verdun-843',
-  };
-
-  const preferredEventText: Record<string, string> = {
-    'fall-western-rome-476': 'Падение Западной Римской империи — условная граница Античности и Средневековья.',
-    'hijra-622': 'Хиджра: переселение Мухаммеда из Мекки в Медину, начало мусульманского летоисчисления.',
-    'poitiers-732': 'Битва при Пуатье: Карл Мартелл победил арабов, остановив их продвижение в Западную Европу.',
-    'charlemagne-emperor-800': 'Карл Великий коронован императором.',
-    'verdun-843': 'Верденский раздел империи Карла Великого.',
-  };
-
-  const grouped = new Map<string, { event: typeof paragraphs[number]['timeline'][number]; paragraphs: typeof paragraphs }>();
-
-  paragraphs.forEach((paragraph) => {
-    paragraph.timeline.forEach((event) => {
-      const eventId = duplicateEventIds[`${paragraph.id}:${event.year}`] ?? `${paragraph.id}:${event.year}:${event.text}`;
-      const existing = grouped.get(eventId);
-      if (existing) {
-        existing.paragraphs.push(paragraph);
-      } else {
-        grouped.set(eventId, {
-          event: { ...event, text: preferredEventText[eventId] ?? event.text },
-          paragraphs: [paragraph],
-        });
-      }
-    });
-  });
-
-  const timelineEvents = [...grouped.entries()]
-    .map(([id, value]) => ({ id, ...value }))
-    .sort((left, right) => timelineYearStart(left.event.year) - timelineYearStart(right.event.year));
-
+function TimelineScreen({ course, onOpenParagraph }: { course: Course; onOpenParagraph: (paragraphId: string) => void }) {
+  const timelineEvents = buildTimeline(course);
   return <section className="screen-content timeline-screen">
-    <p className="lead">Ключевые даты тем, которые уже есть в приложении.</p>
+    <p className="lead">Ключевые даты курса «{course.shortTitle}».</p>
     <div className="timeline-line">
-      {timelineEvents.map(({ id, event, paragraphs: linkedParagraphs }, index) => <article className="event-card" key={id}>
-        <div className="event-dot" /><span className="event-year">{event.year}</span><p>{event.text}</p><small className="muted source-citation">Учебник · с. {event.source.page}</small>
+      {timelineEvents.map(({ id, event, sourceParagraph, paragraphs: linkedParagraphs }, index) => <article className="event-card" key={id}>
+        <div className="event-dot" /><span className="event-year">{event.year}</span><p>{event.text}</p>
+        <small className="muted source-citation">Учебник · с. {sourcePageLabel(sourceParagraph, event.source.page)}</small>
         <div className="event-actions">
           {linkedParagraphs.map((paragraph) => <button key={paragraph.id} onClick={() => onOpenParagraph(paragraph.id)}>Открыть § {paragraph.number}</button>)}
         </div>
@@ -245,37 +227,61 @@ function TimelineScreen({ onOpenParagraph }: { onOpenParagraph: (paragraphId: st
   </section>;
 }
 
-function timelineYearStart(year: string) {
-  const numericYear = year.match(/\d{1,4}/);
-  if (numericYear) return Number(numericYear[0]);
-
-  const century = year.match(/\b([IVXLCDM]+)\s*в/i)?.[1];
-  if (!century) return Number.MAX_SAFE_INTEGER;
-
-  const romanValues: Record<string, number> = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
-  return (century.toUpperCase().split('').reduce((total, symbol, index, symbols) => (
-    romanValues[symbol] < (romanValues[symbols[index + 1]] ?? 0)
-      ? total - romanValues[symbol]
-      : total + romanValues[symbol]
-  ), 0) - 1) * 100;
+function PreparationSection({ preparation, paragraph }: { preparation: ExamPreparation; paragraph: StudyParagraph }) {
+  const groups = [
+    { title: 'В первую очередь', items: preparation.essential },
+    { title: 'Развёрнутый устный ответ', items: preparation.oral },
+  ];
+  return <section className="section-block preparation-section" id="exam-preparation">
+    <h2>Что могут спросить на контрольной или следующем уроке</h2>
+    <p className="muted">Сначала ответь самостоятельно, затем раскрой образец. Это подсказки для повторения, не тест и не начисление очков.</p>
+    {groups.map(group => <div key={group.title} className="preparation-group">
+      <h3>{group.title}</h3>
+      <div className="term-grid">
+        {group.items.map(([question, answer]) => <details className="term-card preparation-card" key={question}>
+          <summary>{question}</summary>
+          <div className="preparation-answer"><strong>Краткий ответ</strong><p>{answer}</p><small className="muted source-citation">Учебник · с. {paragraphPages(paragraph)}</small></div>
+        </details>)}
+      </div>
+    </div>)}
+  </section>;
 }
 
-function ParagraphScreen({ paragraph, onBack, profile, award }: { paragraph: typeof activeParagraph; onBack: () => void; profile: Profile; award: (question: Question) => void }) {
+function ParagraphScreen({ course, paragraph, chapter, onBack, profile, award, previous, next, onNavigate }: {
+  course: Course; paragraph: StudyParagraph; chapter: ChapterRecord; onBack: () => void;
+  profile: Profile; award: (question: Question) => void; previous?: StudyParagraph; next?: StudyParagraph; onNavigate: (id: string) => void;
+}) {
+  const tests = paragraph.questions.filter(question => question.kind !== 'self-check');
+  const controls = paragraph.questions.filter(question => question.kind === 'self-check');
+  const dates = paragraph.timeline.filter(event => !event.related).slice().sort((a, b) => timelineYearStart(a.year) - timelineYearStart(b.year));
+  const preparation = course.preparation[paragraph.id];
+  const renderQuestions = (questions: Question[]) => questions.map(question => <QuestionCard key={question.id} question={question} solved={profile.earnedQuestionIds.includes(question.id)} onCorrect={() => award(question)} />);
   return <main className="detail-shell">
-    <header className="detail-header"><button onClick={onBack} className="back-button">←</button><span>Тема</span><span className="header-placeholder" /></header>
+    <header className="detail-header"><button onClick={onBack} className="back-button" aria-label="Назад">←</button><span>Тема</span><span className="header-placeholder" /></header>
     <section className="detail-content">
-      <p className="chapter-label">{knowledgeBase.chapters.find((chapter) => chapter.lessons.some((lesson) => lesson.id === paragraph.id))?.title}</p>
+      <p className="chapter-label">{chapter.title}</p>
       <h1>§ {paragraph.number}. {paragraph.title}</h1>
-      <p className="question-banner">{paragraph.introQuestion}</p><small className="muted source-citation">Учебник · с. {paragraph.pages[0]}–{paragraph.pages[paragraph.pages.length - 1]}</small>
+      <p className="question-banner">{paragraph.introQuestion}</p>
+      <p className="muted textbook-citation">{course.textbook} · с. {paragraphPages(paragraph)}</p>
+      {preparation && <button type="button" className="preparation-jump" onClick={() => document.getElementById('exam-preparation')?.scrollIntoView({ block: 'start' })}>К подготовке к контрольной ↓</button>}
 
-      <section className="section-block"><h2>Главное</h2>{paragraph.keyIdeas.map((idea) => <article className="idea" key={idea.text}><p>{idea.text}</p><small className="muted source-citation">Учебник · с. {idea.source.page}</small></article>)}</section>
+      <section className="section-block"><h2>Главное</h2>{paragraph.keyIdeas.map((idea) => <article className="idea" key={idea.text}><p>{idea.text}</p><small className="muted source-citation">Учебник · с. {sourcePageLabel(paragraph, idea.source.page)}</small></article>)}</section>
 
       {paragraph.visualScheme && <section className="section-block"><h2>{paragraph.visualScheme.title}</h2><ol className="visual-scheme">{paragraph.visualScheme.steps.map((step) => <li key={step}>{step}</li>)}</ol></section>}
 
-      <section className="section-block"><h2>Запомни</h2><div className="term-grid">{paragraph.terms.map((term) => <article className="term-card" key={term.name}><strong>{term.name}</strong><p>{term.text}</p><small className="muted source-citation">Учебник · с. {term.source.page}</small></article>)}</div></section>
+      <section className="section-block"><h2>Запомни</h2><div className="term-grid">{paragraph.terms.map((term) => <article className="term-card" key={term.name}><strong>{term.name}</strong><p>{term.text}</p><small className="muted source-citation">Учебник · с. {sourcePageLabel(paragraph, term.source.page)}</small></article>)}</div></section>
 
-      <section className="section-block"><div className="section-title-row"><h2>Проверь себя</h2><span className="points-badge">+{paragraph.questions.reduce((sum, question) => sum + question.points, 0)} очков</span></div><p className="muted">Вопросы помогают закрепить главное после изучения темы.</p>{paragraph.questions.map((question) => <QuestionCard key={question.id} question={question} solved={profile.earnedQuestionIds.includes(question.id)} onCorrect={() => award(question)} />)}</section>
+      {dates.length > 0 && <section className="section-block"><h2>Ключевые даты параграфа</h2><div className="term-grid">{dates.map(event => <article className="term-card paragraph-date" key={event.year + ':' + event.text}><strong>{event.year}</strong><p>{event.text}</p><small className="muted source-citation">Учебник · с. {sourcePageLabel(paragraph, event.source.page)}</small></article>)}</div></section>}
 
+      {preparation && <PreparationSection preparation={preparation} paragraph={paragraph} />}
+
+      {tests.length > 0 && <section className="section-block"><div className="section-title-row"><h2>Проверь себя</h2><span className="points-badge">+{tests.reduce((sum, question) => sum + question.points, 0)} очков</span></div><p className="muted">Закрепи главное после изучения темы.</p>{renderQuestions(tests)}</section>}
+      {controls.length > 0 && <section className="section-block"><div className="section-title-row"><h2>Контрольные вопросы</h2><span className="points-badge">+{controls.reduce((sum, question) => sum + question.points, 0)} очков</span></div><p className="muted">Ответь по учебнику и сверь себя с опорными пунктами.</p>{renderQuestions(controls)}</section>}
+
+      <nav className="paragraph-navigation" aria-label="Соседние параграфы">
+        {previous && <button className="small-card" onClick={() => onNavigate(previous.id)}><span>←</span><div><strong>§ {previous.number}</strong><p>{previous.title}</p></div></button>}
+        {next && <button className="small-card" onClick={() => onNavigate(next.id)}><div><strong>§ {next.number}</strong><p>{next.title}</p></div><span>→</span></button>}
+      </nav>
     </section>
   </main>;
 }
@@ -361,7 +367,7 @@ function QuestionCard({ question, solved, onCorrect }: { question: Question; sol
 
 function SettingsScreen({ profile, onSave, onBack }: { profile: Profile; onSave: (profile: Profile) => void; onBack: () => void }) {
   const [draft, setDraft] = useState(profile);
-  const earnedPoints = [...paragraphs.flatMap((paragraph) => paragraph.questions), ...controlWork1.variants.flatMap((variant) => variant.questions)].filter((q) => profile.earnedQuestionIds.includes(q.id)).reduce((sum, q) => sum + q.points, 0);
+  const earnedPoints = [...allParagraphs.flatMap((paragraph) => paragraph.questions), ...controlWork1.variants.flatMap((variant) => variant.questions)].filter((q) => profile.earnedQuestionIds.includes(q.id)).reduce((sum, q) => sum + q.points, 0);
   const studySavings = Math.floor(earnedPoints / 500) * 500;
   const submit = (event: FormEvent) => { event.preventDefault(); onSave({ ...profile, ...draft, goalAmount: Math.max(0, draft.goalAmount), externalSavings: Math.max(0, draft.externalSavings) }); onBack(); };
   return <main className="settings-shell"><header className="detail-header"><button className="back-button" onClick={onBack}>←</button><span>Цель и накопления</span><span /></header><form className="settings-form" onSubmit={submit}><p className="lead">Настройки хранятся только на этом устройстве.</p><label>Название цели<input value={draft.goalName} onChange={(e) => setDraft({ ...draft, goalName: e.target.value })} /></label><label>Сумма цели, ₽<input inputMode="numeric" type="number" min="0" value={draft.goalAmount} onChange={(e) => setDraft({ ...draft, goalAmount: Number(e.target.value) })} /></label><label>Уже накоплено из других источников, ₽<input inputMode="numeric" type="number" min="0" value={draft.externalSavings} onChange={(e) => setDraft({ ...draft, externalSavings: Number(e.target.value) })} /></label><section className="study-savings"><span>Заработано учёбой</span><strong>{formatMoney(studySavings)}</strong><small>500 очков = 500 ₽. Повторное выполнение не приносит новых очков.</small></section><button className="primary-button" type="submit">Сохранить</button></form></main>;

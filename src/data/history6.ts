@@ -47,7 +47,7 @@ export type SelfCheckQuestion = {
 
 export type Question = ChoiceQuestion | OrderQuestion | NumberQuestion | SelfCheckQuestion;
 
-type StudyParagraph = {
+export type StudyParagraph = {
   id: string;
   number: number | string;
   title: string;
@@ -57,7 +57,7 @@ type StudyParagraph = {
   keyIdeas: { text: string; source: Source }[];
   visualScheme?: { title: string; steps: string[] };
   terms: { name: string; text: string; source: Source }[];
-  timeline: { year: string; text: string; source: Source }[];
+  timeline: { year: string; text: string; source: Source; related?: boolean }[];
   questions: Question[];
 };
 
@@ -332,16 +332,16 @@ export const history6: HistoryCourse = {
             { name: 'Священная Римская империя', text: 'Государство, возникшее после коронации Оттона I в 962 году.', source: { page: 45 } },
           ],
           timeline: [
-            { year: '476', text: 'Падение Западной Римской империи — условная граница Античности и Средневековья.', source: { page: 0 } },
-            { year: '622', text: 'Хиджра: переселение Мухаммеда из Мекки в Медину, начало мусульманского летоисчисления.', source: { page: 0 } },
-            { year: '732', text: 'Битва при Пуатье: франки остановили продвижение арабов в Западную Европу.', source: { page: 0 } },
-            { year: '800', text: 'Карл Великий коронован императором.', source: { page: 0 } },
-            { year: '843', text: 'Верденский раздел империи Карла Великого.', source: { page: 0 } },
-            { year: '863', text: 'Начало миссии Кирилла и Мефодия в Великой Моравии.', source: { page: 39 } },
-            { year: '962', text: 'Образование Священной Римской империи.', source: { page: 39 } },
+            { year: '476', text: 'Падение Западной Римской империи — условная граница Античности и Средневековья.', source: { page: 8 }, related: true },
+            { year: '622', text: 'Хиджра: переселение Мухаммеда из Мекки в Медину, начало мусульманского летоисчисления.', source: { page: 56 }, related: true },
+            { year: '732', text: 'Битва при Пуатье: франки остановили продвижение арабов в Западную Европу.', source: { page: 32 }, related: true },
+            { year: '800', text: 'Карл Великий коронован императором.', source: { page: 36 }, related: true },
+            { year: '843', text: 'Верденский раздел империи Карла Великого.', source: { page: 38 }, related: true },
+            { year: '863', text: 'Начало миссии Кирилла и Мефодия в Великой Моравии.', source: { page: 48 } },
+            { year: '962', text: 'Образование Священной Римской империи.', source: { page: 45 } },
             { year: '966', text: 'Поляки приняли христианство.', source: { page: 47 } },
             { year: '1025', text: 'Болеслав I Храбрый получил королевский титул.', source: { page: 47 } },
-            { year: '1066', text: 'Нормандское завоевание Англии.', source: { page: 39 } },
+            { year: '1066', text: 'Нормандское завоевание Англии.', source: { page: 45 } },
           ],
           questions: [
             {
@@ -424,6 +424,12 @@ export const history6: HistoryCourse = {
               points: 5,
               source: { page: 47 },
               explanation: 'На стр. 47 указано: в 966 году поляки приняли христианство.',
+            },
+            {
+              id: 'p4-slavic-writing', kind: 'self-check', title: 'Контрольный вопрос',
+              prompt: 'Объясни, зачем Кирилл и Мефодий создавали славянскую письменность и переводили христианские книги.',
+              checklist: ['Связана деятельность братьев с христианской миссией среди славян.', 'Объяснено, что письменность и переводы позволяли читать церковные тексты на понятном славянам языке.'],
+              points: 10, source: { page: 48 },
             },
           ] as Question[],
         },
@@ -928,7 +934,7 @@ export const history6: HistoryCourse = {
             { name: 'Схоластика', text: 'Особый научный метод, использовавший логику, Библию и труды авторитетных учёных для обоснования учения Церкви.', source: { page: 132 } },
           ],
           timeline: [
-            { year: '1088', text: 'Основание Болонского университета.', source: { page: 126 } },
+            { year: '1088', text: 'Основание Болонского университета.', source: { page: 130 } },
             { year: '1122', text: 'Заложен храм в Сен-Дени — первое здание в готическом стиле.', source: { page: 126 } },
           ],
           questions: [

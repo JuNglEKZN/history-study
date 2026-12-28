@@ -18,3 +18,31 @@
 @media (min-width: 680px) { body { padding: 28px 0; }.app-shell, .detail-shell, .settings-shell { min-height: calc(100dvh - 56px); overflow: hidden; border: 1px solid rgba(255,255,255,.72); border-radius: 34px; box-shadow: 0 26px 70px rgba(27,88,97,.16); }.tab-bar { bottom: 42px; } }
 
 .source-citation { display: block; margin-top: 6px; font-size: 12px; line-height: 1.35; }
+
+/* Существующий визуальный язык: переключатель курсов, карточки с раскрытием,
+   краткий обзор главы и навигация между темами. */
+.course-switch { margin: 20px 4px 0; }
+.course-switch button { min-height: 44px; }
+.course-switch + .screen-content { margin-top: 20px; }
+.chapter-overview { padding: 0 16px 12px; color: #315553; font-size: 13px; }
+.chapter-overview summary { cursor: pointer; min-height: 32px; display: list-item; padding: 7px 0; color: #27635e; font-weight: 680; }
+.chapter-overview p { margin: 4px 0 0; line-height: 1.45; }
+.textbook-citation { margin: 8px 0; font-size: 12px; line-height: 1.45; }
+.preparation-jump { padding: 0; border: 0; background: transparent; text-align: left; text-decoration: underline; display: inline-flex; min-height: 44px; align-items: center; color: #27635e; font-size: 14px; font-weight: 700; text-underline-offset: 3px; }
+.preparation-section { scroll-margin-top: 85px; }
+.preparation-section > p, .section-block > .muted { font-size: 14px; line-height: 1.45; }
+.preparation-group { margin-top: 24px; }
+.preparation-group h3 { margin: 0; font-size: 15px; color: #315553; font-weight: 720; }
+.preparation-card { padding: 0; }
+.preparation-card summary { display: flex; align-items: center; gap: 12px; justify-content: space-between; min-height: 48px; padding: 16px 18px; color: #27635e; font-size: 15px; font-weight: 680; line-height: 1.4; list-style: none; cursor: pointer; overflow-wrap: anywhere; }
+.preparation-card summary::-webkit-details-marker { display: none; }
+.preparation-card summary::after { content: '+'; flex: 0 0 20px; text-align: center; font-size: 20px; line-height: 1; }
+.preparation-card[open] summary::after { content: '−'; }
+.preparation-card summary:focus-visible, .chapter-overview summary:focus-visible { outline: 2px solid #269d90; outline-offset: -2px; border-radius: 16px; }
+.preparation-answer { margin: 0 18px; padding: 12px 0 17px; border-top: 1px solid rgba(69,137,136,.18); }
+.preparation-answer > strong { font-size: 13px; }
+.preparation-answer > p { line-height: 1.5; color: #315553; }
+.paragraph-date strong { font-size: 18px; }
+.paragraph-navigation { display: grid; gap: 10px; margin-top: 32px; }
+.paragraph-navigation .small-card { width: 100%; text-align: left; min-height: 64px; }
+.paragraph-navigation .small-card > div { flex: 1; min-width: 0; }
