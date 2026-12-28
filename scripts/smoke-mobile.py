@@ -26,22 +26,22 @@ def sections(page, course_title):
     page.locator(".preparation-card summary").first.click()
     expect(page.locator(".preparation-card").first.locator(".preparation-answer")).not_to_be_visible()
     no_overflow(page)
-    assert page.locator(".idea p").first.evaluate("el => parseFloat(getComputedStyle(el).fontSize) >= 16")
+    assert page.locator(".idea p").first.evaluate("el => parseFloat(getComputedStyle(el).fontSize) >= 17")
 
 def hero_layout(page):
     page.evaluate("document.fonts.ready")
     expect(page.locator(".hero-card h2")).to_be_visible()
-    assert page.evaluate('document.fonts.check("italic 900 40px Comic", "Сегодня")')
     assert page.evaluate('document.fonts.check("400 16px Golos", "История")')
-    assert page.locator(".hero-card .speech-bubble").evaluate(
+    assert page.locator(".hero-card .hero-question").evaluate(
         "el => el.getBoundingClientRect().bottom < el.nextElementSibling.getBoundingClientRect().top"
-    ), "Question bubble overlaps CTA"
-    assert page.locator(".hero-card").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    ), "Question overlaps CTA"
+    assert page.locator(".map-banner img").evaluate("el => el.complete && el.naturalWidth > 0")
+    assert page.locator(".hero-text").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
     no_overflow(page)
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH", "/usr/bin/chromium"), args=["--no-sandbox"])
-    for width, telegram in [(320, False), (390, True), (768, False), (1440, False)]:
+    for width, telegram in [(320, False), (375, False), (390, True), (430, False), (768, False)]:
         context = browser.new_context(viewport={"width": width, "height": 844}, is_mobile=width < 500, has_touch=width < 500)
         context.add_init_script("if (!localStorage.getItem('history-study-profile')) localStorage.setItem('history-study-profile', " + json.dumps(json.dumps(PROFILE, ensure_ascii=False)) + ");")
         if telegram:
@@ -51,6 +51,7 @@ with sync_playwright() as pw:
         page = context.new_page()
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("console", lambda message: errors.append(message.text) if message.type == "error" and "ERR_FAILED" not in message.text else None)
         page.goto(BASE, wait_until="networkidle")
         expect(page.get_by_role("heading", name="Сегодня")).to_be_visible()
         assert page.evaluate("localStorage.getItem('history-study-profile')") == json.dumps(PROFILE, ensure_ascii=False, separators=(",", ":")) or json.loads(page.evaluate("localStorage.getItem('history-study-profile')")) == PROFILE
@@ -64,6 +65,7 @@ with sync_playwright() as pw:
             expect(page.locator(".chapter-card")).to_have_count(chapters)
             expect(page.locator(".topic-row")).to_have_count(count)
             assert page.locator(".topic-row:disabled").count() == 0
+            expect(page.locator(".topic-row.is-current")).to_have_count(1)
             page.locator(".chapter-overview summary").first.click()
             expect(page.locator(".chapter-overview").first.locator("p")).to_be_visible()
             page.locator(".chapter-overview summary").first.click()
@@ -75,7 +77,7 @@ with sync_playwright() as pw:
                 page.locator(".topic-row").nth(i).click()
                 sections(page, course)
                 page.get_by_role("button", name="Назад").click()
-                # Every lesson title must fit the reusable comic panel too.
+                # Every lesson title must fit the reusable atlas panel too.
                 if width < 500:
                     page.get_by_role("button", name="Сегодня", exact=True).click()
                     hero_layout(page)
