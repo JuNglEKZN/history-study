@@ -14,8 +14,24 @@ with tempfile.TemporaryDirectory() as tmp:
     (target / "package.json").write_text('{"type":"module"}')
     for f in (Path(__file__).resolve().parents[1] / "src/data").glob("*.ts"):
         (target / f.name).write_text(re.sub(r"""(from ['"]\./[^'"]+)(['"])""", r"\1.ts\2", f.read_text()))
-    questions = json.loads(subprocess.check_output(["node", "--experimental-strip-types", "--input-type=module", "-e",
-        "import {allParagraphs} from './courses.ts'; import {controlWork1} from './controlWork1.ts'; console.log(JSON.stringify([...allParagraphs.flatMap(p=>p.questions),...controlWork1.variants.flatMap(v=>v.questions)]));"], cwd=target))
+    catalog = json.loads(subprocess.check_output(["node", "--experimental-strip-types", "--input-type=module", "-e",
+        "import {courses} from './courses.ts'; import {controlWork1} from './controlWork1.ts'; console.log(JSON.stringify({world:courses.world.paragraphs, russia:courses.russia.paragraphs, control:controlWork1.variants.flatMap(v=>v.questions)}));"], cwd=target))
+    by_course = {key: [q for p in catalog[key] for q in p["questions"]] for key in ["world", "russia"]}
+    by_course["world"] += catalog["control"]
+    questions = by_course["world"] + by_course["russia"]
+
+def expect_score(page, course, ids):
+    questions = by_course[course]
+    earned = sum(q["points"] for q in questions if q["id"] in ids)
+    possible = sum(q["points"] for q in questions)
+    bar = page.get_by_role("progressbar", name="Прогресс по баллам")
+    expect(bar).to_have_attribute("aria-valuetext", f"{earned} из {possible} баллов")
+    expect(bar).to_have_attribute("aria-valuenow", str(int(100*earned/possible + 0.5)))
+    assert page.locator(".course-points-earned").inner_text().replace("\u00a0","").replace(" ","") == str(earned)
+    assert page.locator(".course-points-possible").inner_text().replace("\u00a0","").replace(" ","") == str(possible)
+    assert "₽" not in page.locator(".course-progress").inner_text()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+    return earned, possible
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH", "/usr/bin/chromium"), args=["--no-sandbox"])
     context = browser.new_context(viewport={"width":390, "height":900}, is_mobile=True, has_touch=True)
@@ -25,7 +41,9 @@ with sync_playwright() as pw:
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(BASE, wait_until="networkidle")
+    expect_score(page, "world", [])
     page.get_by_role("button", name="Темы", exact=True).click()
+    expect(page.locator(".topic-row").first.locator(".topic-points")).to_have_text("0 из 45 баллов")
     page.locator(".topic-row").first.click()
     cards = page.locator(".question-card")
     expect(cards).to_have_count(6)
@@ -60,9 +78,11 @@ with sync_playwright() as pw:
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
     page.get_by_role("button", name="Назад").click()
     expect(page.locator(".topic-row").first.locator(".topic-completed")).to_contain_text("Пройдено")
+    expect(page.locator(".topic-row").first.locator(".topic-points")).to_have_text("45 из 45 баллов")
     expect(page.locator(".goal-pill")).to_contain_text("45 очков")
     page.get_by_role("button", name="Сегодня", exact=True).click()
     expect(page.get_by_text("Все задания выполнены")).to_be_visible()
+    expect_score(page, "world", [q["id"] for q in catalog["world"][0]["questions"]])
     page.reload(wait_until="networkidle")
     expect(page.locator(".goal-pill")).to_contain_text("45 очков")
     page.get_by_role("button", name="Проверочная работа №1", exact=False).click()
@@ -75,6 +95,13 @@ with sync_playwright() as pw:
     expect(numeric.locator(".feedback.correct")).to_be_visible()
     page.get_by_role("button", name="Назад").click()
     expect(page.locator(".goal-pill")).to_contain_text("50 очков")
+    saved_ids = json.loads(page.evaluate("localStorage.getItem('history-study-profile')"))["earnedQuestionIds"]
+    expect_score(page, "world", saved_ids)
+    page.get_by_role("button", name="История России", exact=True).click()
+    expect_score(page, "russia", saved_ids)
+    expect(page.locator(".goal-pill")).to_contain_text("50 очков")
+    page.get_by_role("button", name="Всеобщая история", exact=True).click()
+    expect_score(page, "world", saved_ids)
     page.locator(".goal-pill").click()
     expect(page.locator(".study-savings strong")).to_have_text("0 ₽")
     # Seed only legitimate existing IDs to test reward thresholds, without
@@ -95,6 +122,21 @@ with sync_playwright() as pw:
     page.get_by_role("button",name="Сохранить").click()
     saved = json.loads(page.evaluate("localStorage.getItem('history-study-profile')"))
     assert saved["earnedQuestionIds"] == earned and saved["externalSavings"] == 24500
+    expect_score(page, "world", earned)
+    # A previous profile with IDs from both courses and the old control work:
+    # read-only score summaries must use the selected course, not the savings goal.
+    mixed = [catalog["world"][0]["questions"][0]["id"], catalog["russia"][0]["questions"][0]["id"], catalog["control"][0]["id"]]
+    old = {**PROFILE, "goalAmount": 999999, "externalSavings": 123456, "earnedQuestionIds": mixed}
+    page.evaluate("(p) => localStorage.setItem('history-study-profile',JSON.stringify(p))", old)
+    page.reload(wait_until="networkidle")
+    print("World score:", expect_score(page, "world", mixed))
+    page.get_by_role("button", name="История России", exact=True).click()
+    print("Russia score:", expect_score(page, "russia", mixed))
+    page.get_by_role("button", name="Темы", exact=True).click()
+    expect(page.locator(".topic-row").first.locator(".topic-points")).to_have_text("10 из 50 баллов")
+    page.reload(wait_until="networkidle")
+    expect_score(page, "russia", mixed)
+    assert json.loads(page.evaluate("localStorage.getItem('history-study-profile')")) == old
     assert not errors, errors
     print("PASS single, multiple, order, number, self-check; wrong/correct; 45/50 points; reload; completed state; 500-point threshold and savings.")
     browser.close()

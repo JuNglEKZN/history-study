@@ -31,6 +31,9 @@ def sections(page, course_title):
 def hero_layout(page):
     page.evaluate("document.fonts.ready")
     expect(page.locator(".hero-card h2")).to_be_visible()
+    expect(page.get_by_role("progressbar", name="Прогресс по баллам")).to_be_visible()
+    assert "₽" not in page.locator(".course-progress").inner_text()
+    assert page.locator(".course-progress-values").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
     assert page.evaluate('document.fonts.check("400 16px Golos", "История")')
     assert page.locator(".hero-card .hero-question").evaluate(
         "el => el.getBoundingClientRect().bottom < el.nextElementSibling.getBoundingClientRect().top"
@@ -64,6 +67,7 @@ with sync_playwright() as pw:
             page.get_by_role("button", name="Темы", exact=False).click()
             expect(page.locator(".chapter-card")).to_have_count(chapters)
             expect(page.locator(".topic-row")).to_have_count(count)
+            expect(page.locator(".topic-points")).to_have_count(count)
             assert page.locator(".topic-row:disabled").count() == 0
             expect(page.locator(".topic-row.is-current")).to_have_count(1)
             page.locator(".chapter-overview summary").first.click()

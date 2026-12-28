@@ -89,12 +89,13 @@ button, summary, strong { overflow-wrap: anywhere; }
 .lead { color: var(--secondary); font-size: 15px; line-height: 1.5; }
 .muted { color: var(--secondary); }
 .footer-note { font-size: 13px; line-height: 1.45; color: var(--secondary); }
-.savings-card { display: grid; gap: 8px; width: 100%; padding: 1px 0 0; border: none; background: transparent; text-align: left; min-height: 44px; }
-.savings-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 9px; justify-content: space-between; }
-.overline { font-size: 14px; font-weight: 600; max-width: 100%; }
-.savings-amount { margin-left: auto; font-size: 14px; color: var(--secondary); line-height: 1.4; }
-.savings-amount strong { font-weight: 650; color: var(--text); }
-.savings-head small { font-size: 14px; color: var(--accent); font-weight: 650; }
+.course-progress { display: grid; gap: 7px; padding: 1px 0 2px; min-width: 0; }
+.course-progress-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 600; }
+.course-progress-head strong { color: var(--accent); }
+.course-progress-values { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: 16px; font-variant-numeric: tabular-nums; line-height: 1.4; }
+.course-points-earned { color: var(--accent); font-weight: 700; }
+.course-points-possible { color: var(--secondary); font-weight: 550; }
+.course-progress-values .progress-track { min-width: 0; }
 .progress-track { height: 7px; border-radius: 8px; background: var(--line); overflow: hidden; }
 .progress-fill { height: 100%; background: var(--interactive); border-radius: 8px; }
 .hero-card { position: relative; display: grid; gap: 14px; min-width: 0; }
@@ -158,6 +159,7 @@ button, summary, strong { overflow-wrap: anywhere; }
 .topic-row strong { display: block; font-size: 16px; font-weight: 500; line-height: 1.4; }
 .topic-row.is-current strong { font-weight: 650; }
 .topic-row small { display: block; margin-top: 5px; color: var(--secondary); font-size: 13px; line-height: 1.4; }
+.topic-points { color: var(--accent); font-weight: 550; white-space: normal; }
 .topic-row .chevron { align-self: center; }
 .topic-row.is-coming { color: var(--secondary); }
 .topic-completed { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--success); margin-top: 5px; }
@@ -270,9 +272,7 @@ button, summary, strong { overflow-wrap: anywhere; }
   :root { --gutter: 17px; }
   .app-header h1 { font-size: 30px; }
   .goal-pill { min-width: 49px; font-size: 11px; }
-  .savings-head { column-gap: 6px; }
-  .savings-amount { font-size: 13px; }
-  .overline, .savings-head small { font-size: 13px; }
+  .course-progress-values { gap: 8px; font-size: 15px; }
   .topic-index { flex-basis: 52px; font-size: 16px; }
   .topic-row { gap: 8px; }
   .paragraph-date { grid-template-columns: minmax(58px, auto) minmax(0,1fr); gap: 0 9px; }

@@ -33,8 +33,19 @@ function loadProfile(): Profile {
   }
 }
 
-function ProgressBar({ value }: { value: number }) {
-  return <div className="progress-track" role="progressbar" aria-label="Накопления" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(100, Math.max(0, value)))}><div className="progress-fill" style={{ width: `${Math.min(100, Math.max(0, value))}%` }} /></div>;
+function ProgressBar({ value, label = 'Накопления', valueText }: { value: number; label?: string; valueText?: string }) {
+  return <div className="progress-track" role="progressbar" aria-label={label} aria-valuetext={valueText} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(100, Math.max(0, value)))}><div className="progress-fill" style={{ width: `${Math.min(100, Math.max(0, value))}%` }} /></div>;
+}
+
+function scoreQuestions(questions: Question[], earnedIds: string[]) {
+  return questions.reduce((score, question) => ({
+    earned: score.earned + (earnedIds.includes(question.id) ? question.points : 0),
+    possible: score.possible + question.points,
+  }), { earned: 0, possible: 0 });
+}
+
+function formatPoints(value: number) {
+  return new Intl.NumberFormat('ru-RU').format(value);
 }
 
 function formatMoney(value: number) {
@@ -73,9 +84,9 @@ function App() {
   const earnedPoints = allQuestions
     .filter((question) => profile.earnedQuestionIds.includes(question.id))
     .reduce((total, question) => total + question.points, 0);
-  const studySavings = Math.floor(earnedPoints / 500) * 500;
-  const totalSavings = profile.externalSavings + studySavings;
-  const goalProgress = profile.goalAmount > 0 ? (totalSavings / profile.goalAmount) * 100 : 0;
+  const courseQuestions = [...course.paragraphs.flatMap(paragraph => paragraph.questions),
+    ...(courseId === 'world' ? controlWork1.variants.flatMap(variant => variant.questions) : [])];
+  const courseScore = scoreQuestions(courseQuestions, profile.earnedQuestionIds);
   const completedQuestions = selectedParagraph.questions.filter((question) => profile.earnedQuestionIds.includes(question.id)).length;
   const remainingPoints = selectedParagraph.questions
     .filter((question) => !profile.earnedQuestionIds.includes(question.id))
@@ -120,7 +131,7 @@ function App() {
           <button className="course-title-trigger" onClick={handleTestReset} aria-label="Название курса">{course.title}</button>
         </div>
         <button className="goal-pill" onClick={() => setView('settings')} aria-label="Открыть цель и накопления">
-          <AtlasIcon name="settings" /> <span>{earnedPoints} очков</span>
+          <AtlasIcon name="settings" /> <span title="Баллы по всем курсам">Всего {earnedPoints} очков</span>
         </button>
       </header>
 
@@ -130,16 +141,12 @@ function App() {
 
       {tab === 'today' && (
         <TodayScreen
-          goalName={profile.goalName}
-          goalAmount={profile.goalAmount}
-          goalProgress={goalProgress}
-          totalSavings={totalSavings}
+          courseScore={courseScore}
           completedQuestions={completedQuestions}
           remainingPoints={remainingPoints}
           paragraph={selectedParagraph}
           chapter={selectedChapter}
           onContinue={() => setView('paragraph')}
-          onSettings={() => setView('settings')}
           onControl={courseId === 'world' ? () => setView('control') : undefined}
         />
       )}
@@ -155,15 +162,20 @@ function App() {
   );
 }
 
-function TodayScreen({ goalName, goalAmount, goalProgress, totalSavings, completedQuestions, remainingPoints, paragraph, chapter, onContinue, onSettings, onControl }: {
-  goalName: string; goalAmount: number; goalProgress: number; totalSavings: number; completedQuestions: number; remainingPoints: number; paragraph: StudyParagraph; chapter: ChapterRecord; onContinue: () => void; onSettings: () => void; onControl?: () => void;
+function TodayScreen({ courseScore, completedQuestions, remainingPoints, paragraph, chapter, onContinue, onControl }: {
+  courseScore: { earned: number; possible: number }; completedQuestions: number; remainingPoints: number; paragraph: StudyParagraph; chapter: ChapterRecord; onContinue: () => void; onControl?: () => void;
 }) {
   const remaining = paragraph.questions.length - completedQuestions;
+  const progress = courseScore.possible > 0 ? courseScore.earned / courseScore.possible * 100 : 0;
   return <section className="screen-content">
-    <button className="savings-card" onClick={onSettings}>
-      <div className="savings-head"><span className="overline">{goalName}</span><div className="savings-amount"><strong>{formatMoney(totalSavings)}</strong> <span>из {formatMoney(goalAmount)}</span></div><small>{Math.round(goalProgress)}%</small></div>
-      <ProgressBar value={goalProgress} />
-    </button>
+    <section className="course-progress" aria-label="Прогресс обучения">
+      <div className="course-progress-head"><span>Баллы за курс</span><strong>{Math.round(progress)}%</strong></div>
+      <div className="course-progress-values">
+        <strong className="course-points-earned">{formatPoints(courseScore.earned)}</strong>
+        <ProgressBar value={progress} label="Прогресс по баллам" valueText={`${courseScore.earned} из ${courseScore.possible} баллов`} />
+        <span className="course-points-possible">{formatPoints(courseScore.possible)}</span>
+      </div>
+    </section>
 
     <section className="hero-card">
       <MapBanner><span className="map-label" title={chapter.title}>Глава {chapter.number} / § {paragraph.number}</span></MapBanner>
@@ -197,11 +209,12 @@ function TopicsScreen({ course, selectedId, earnedIds, onOpen }: { course: Cours
       <details className="chapter-overview"><summary>Главное из главы</summary><p>{course.chapterOverview[i]}</p></details>
       {chapter.lessons.map((paragraph) => {
         const lesson = course.paragraphs.find((item) => item.id === paragraph.id);
-        const completed = Boolean(lesson?.questions.length && lesson.questions.every(question => earnedIds.includes(question.id)));
+        const score = lesson ? scoreQuestions(lesson.questions, earnedIds) : undefined;
+        const completed = Boolean(score && score.possible > 0 && score.earned === score.possible);
         const current = paragraph.id === selectedId;
         return <button className={`topic-row${paragraph.state === 'indexed' ? ' is-coming' : ''}${current ? ' is-current' : ''}`} key={paragraph.id} onClick={() => onOpen(paragraph.id)} disabled={paragraph.state === 'indexed'} aria-current={current ? 'true' : undefined}>
         <span className="topic-index">§ {paragraph.number}</span>
-        <div><strong>{paragraph.title}</strong><small>С. {paragraph.textbookPages[0]}–{paragraph.textbookPages[1]}{lesson ? ` · ${lesson.questions.length} заданий` : ''}</small>{completed && <span className="topic-completed"><AtlasIcon name="check" /> Пройдено</span>}</div>
+        <div><strong>{paragraph.title}</strong><small>С. {paragraph.textbookPages[0]}–{paragraph.textbookPages[1]}{score && <> · <span className="topic-points">{formatPoints(score.earned)} из {formatPoints(score.possible)} баллов</span></>}</small>{completed && <span className="topic-completed"><AtlasIcon name="check" /> Пройдено</span>}</div>
         <AtlasIcon name="chevron" className="chevron" />
       </button>;
       })}
