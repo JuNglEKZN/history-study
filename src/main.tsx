@@ -20,8 +20,8 @@ const telegramApp = window.Telegram?.WebApp;
 if (telegramApp) {
   telegramApp.ready();
   telegramApp.expand();
-  telegramApp.setHeaderColor?.('#eef8f8');
-  telegramApp.setBackgroundColor?.('#eef8f8');
+  telegramApp.setHeaderColor?.('#F2F7FC');
+  telegramApp.setBackgroundColor?.('#F2F7FC');
 }
 
 createRoot(document.getElementById('root')!).render(
