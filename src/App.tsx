@@ -5,6 +5,7 @@ import { type ChapterRecord } from './data/knowledgeBase';
 import { courses, allParagraphs, paragraphPages, sourcePageLabel, type Course, type CourseId } from './data/courses';
 import { type ExamPreparation } from './data/examPreparation';
 import { buildTimeline, timelineYearStart } from './data/timeline';
+import { ActionRays, BurstBadge, ComicIcon } from './PopArt';
 
 type Tab = 'today' | 'topics' | 'timeline';
 type View = 'tabs' | 'paragraph' | 'control' | 'settings';
@@ -33,7 +34,7 @@ function loadProfile(): Profile {
 }
 
 function ProgressBar({ value }: { value: number }) {
-  return <div className="progress-track"><div className="progress-fill" style={{ width: `${Math.min(100, Math.max(0, value))}%` }} /></div>;
+  return <div className="progress-track" role="progressbar" aria-label="Накопления" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(100, Math.max(0, value)))}><div className="progress-fill" style={{ width: `${Math.min(100, Math.max(0, value))}%` }} /></div>;
 }
 
 function formatMoney(value: number) {
@@ -112,14 +113,14 @@ function App() {
   }
 
   return (
-    <main className="app-shell">
+    <main className={`app-shell ${tab === 'today' ? 'today-shell' : ''}`}>
       <header className="app-header">
-        <div>
+        <div className="app-heading">
           <button className="course-title-trigger" onClick={handleTestReset} aria-label="Название курса">{course.title}</button>
-          <h1>{tab === 'today' ? 'Сегодня' : tab === 'topics' ? 'Темы' : 'Шкала времени'}</h1>
+          <h1>{tab === 'today' && <ActionRays />}{tab === 'today' ? 'Сегодня' : tab === 'topics' ? 'Темы' : 'Шкала времени'}</h1>
         </div>
         <button className="goal-pill" onClick={() => setView('settings')} aria-label="Открыть цель и накопления">
-          <span>◉</span> {earnedPoints} очков
+          <ComicIcon name="settings" /> <span>{earnedPoints} очков</span>
         </button>
       </header>
 
@@ -133,12 +134,10 @@ function App() {
           goalAmount={profile.goalAmount}
           goalProgress={goalProgress}
           totalSavings={totalSavings}
-          earnedPoints={earnedPoints}
           completedQuestions={completedQuestions}
           remainingPoints={remainingPoints}
           paragraph={selectedParagraph}
           chapter={selectedChapter}
-          courseId={courseId}
           onContinue={() => setView('paragraph')}
           onSettings={() => setView('settings')}
           onControl={courseId === 'world' ? () => setView('control') : undefined}
@@ -148,45 +147,42 @@ function App() {
       {tab === 'timeline' && <TimelineScreen course={course} onOpenParagraph={(paragraphId) => { setSelectedParagraphId(paragraphId); setView('paragraph'); }} />}
 
       <nav className="tab-bar" aria-label="Основная навигация">
-        <button className={tab === 'today' ? 'active' : ''} onClick={() => setTab('today')}><span>◷</span>Сегодня</button>
-        <button className={tab === 'topics' ? 'active' : ''} onClick={() => setTab('topics')}><span>▤</span>Темы</button>
-        <button className={tab === 'timeline' ? 'active' : ''} onClick={() => setTab('timeline')}><span>⌁</span>Шкала времени</button>
+        <button className={tab === 'today' ? 'active' : ''} aria-current={tab === 'today' ? 'page' : undefined} onClick={() => setTab('today')}><ComicIcon name="calendar" />Сегодня</button>
+        <button className={tab === 'topics' ? 'active' : ''} aria-current={tab === 'topics' ? 'page' : undefined} onClick={() => setTab('topics')}><ComicIcon name="books" />Темы</button>
+        <button className={tab === 'timeline' ? 'active' : ''} aria-current={tab === 'timeline' ? 'page' : undefined} onClick={() => setTab('timeline')}><ComicIcon name="timeline" />Шкала времени</button>
       </nav>
     </main>
   );
 }
 
-function TodayScreen({ goalName, goalAmount, goalProgress, totalSavings, earnedPoints, completedQuestions, remainingPoints, paragraph, chapter, courseId, onContinue, onSettings, onControl }: {
-  goalName: string; goalAmount: number; goalProgress: number; totalSavings: number; earnedPoints: number; completedQuestions: number; remainingPoints: number; paragraph: StudyParagraph; chapter: ChapterRecord; courseId: CourseId; onContinue: () => void; onSettings: () => void; onControl?: () => void;
+function TodayScreen({ goalName, goalAmount, goalProgress, totalSavings, completedQuestions, remainingPoints, paragraph, chapter, onContinue, onSettings, onControl }: {
+  goalName: string; goalAmount: number; goalProgress: number; totalSavings: number; completedQuestions: number; remainingPoints: number; paragraph: StudyParagraph; chapter: ChapterRecord; onContinue: () => void; onSettings: () => void; onControl?: () => void;
 }) {
   const remaining = paragraph.questions.length - completedQuestions;
   return <section className="screen-content">
     <button className="savings-card" onClick={onSettings}>
-      <div><span className="overline">{goalName}</span><strong>{formatMoney(totalSavings)}</strong><span className="muted">из {formatMoney(goalAmount)}</span></div>
-      <div className="savings-progress"><ProgressBar value={goalProgress} /><small>{Math.round(goalProgress)}%</small></div>
+      <div className="savings-head"><span className="overline">{goalName}</span><div className="savings-amount"><strong>{formatMoney(totalSavings)}</strong> <span>из {formatMoney(goalAmount)}</span></div><small>{Math.round(goalProgress)}%</small></div>
+      <ProgressBar value={goalProgress} />
     </button>
 
     <section className="hero-card">
-      <span className="chapter-label">Глава {chapter.number} · {chapter.title}</span>
-      <p className="paragraph-number">§ {paragraph.number}</p>
+      <div className="hero-kicker"><span className="chapter-label" title={chapter.title}>Глава {chapter.number}</span><BurstBadge className="paragraph-number">§ {paragraph.number}</BurstBadge></div>
       <h2>{paragraph.title}</h2>
-      <p>{paragraph.introQuestion}</p>
-      <div className="hero-art" aria-hidden="true"><span>{courseId === 'world' ? 'VIII' : 'IX'}</span><i>→</i><span>{courseId === 'world' ? 'XI' : 'XVI'}</span></div>
+      <p className="speech-bubble">{paragraph.introQuestion}</p>
       <button className="primary-button" onClick={onContinue}>
-        {completedQuestions ? 'Продолжить тему' : 'Начать тему'} <span>→</span>
+        {completedQuestions ? 'Продолжить тему' : 'Начать тему'} <ComicIcon name="arrow" />
       </button>
       <span className="hint">{remaining ? `${remaining} заданий · до +${remainingPoints} очков` : 'Все задания выполнены'}</span>
     </section>
 
     <section className="small-card">
-      <span className="icon-bubble">↻</span>
+      <span className="icon-bubble"><ComicIcon name="repeat" /></span>
       <div><strong>Вернись к пройденному</strong><p>Повторение появится здесь после нескольких тем.</p></div>
-      <span className="chevron">›</span>
     </section>
     {onControl && <button className="small-card control-card" onClick={onControl}>
-      <span className="icon-bubble">✓</span>
+      <span className="icon-bubble"><ComicIcon name="clipboard" /></span>
       <div><strong>Проверочная работа №1</strong><p>Два варианта · 10 заданий</p></div>
-      <span className="chevron">›</span>
+      <ComicIcon name="chevron" className="chevron" />
     </button>}
     <p className="footer-note">Очки начисляются за верно выполненное задание один раз.</p>
   </section>;
@@ -201,9 +197,9 @@ function TopicsScreen({ course, onOpen }: { course: Course; onOpen: (paragraphId
       {chapter.lessons.map((paragraph) => {
         const questionCount = course.paragraphs.find((item) => item.id === paragraph.id)?.questions.length;
         return <button className={`topic-row ${paragraph.state === 'indexed' ? 'is-coming' : ''}`} key={paragraph.id} onClick={() => onOpen(paragraph.id)} disabled={paragraph.state === 'indexed'}>
-        <div className="topic-index">{paragraph.number}</div>
+        <BurstBadge className="topic-index">{paragraph.number}</BurstBadge>
         <div><strong>{paragraph.title}</strong><small>{paragraph.state === 'ready' ? `${questionCount} заданий · 6 класс` : `Учебник: с. ${paragraph.textbookPages[0]}–${paragraph.textbookPages[1]}`}</small></div>
-        <span className="chevron">{paragraph.state === 'ready' ? '›' : '·'}</span>
+        <ComicIcon name="chevron" className="chevron" />
       </button>;
       })}
     </section>) }
@@ -291,7 +287,7 @@ function ControlWorkScreen({ onBack, profile, award }: { onBack: () => void; pro
   const variant = controlWork1.variants.find((item) => item.id === variantId)!;
   const totalPoints = variant.questions.reduce((sum, question) => sum + question.points, 0);
   return <main className="detail-shell">
-    <header className="detail-header"><button onClick={onBack} className="back-button">←</button><span>Проверочная работа</span><span className="header-placeholder" /></header>
+    <header className="detail-header"><button onClick={onBack} className="back-button" aria-label="Назад">←</button><span>Проверочная работа</span><span className="header-placeholder" /></header>
     <section className="detail-content">
       <p className="chapter-label">{controlWork1.subtitle}</p>
       <h1>{controlWork1.title}</h1>
@@ -345,23 +341,23 @@ function QuestionCard({ question, solved, onCorrect }: { question: Question; sol
         ? question.options.map((option) => {
           const selected = order.includes(option.id);
           const position = order.indexOf(option.id) + 1;
-          return <button className={`answer-option ${selected ? 'selected' : ''}`} onClick={() => addToOrder(option.id)} key={option.id}>
+          return <button className={`answer-option ${selected ? 'selected' : ''}`} aria-pressed={selected} onClick={() => addToOrder(option.id)} key={option.id}>
             <span className="answer-marker">{position || ''}</span>{option.label}
           </button>;
         })
         : question.options.map((option, index) => {
           const selected = selection.includes(index);
-          return <button className={`answer-option ${selected ? 'selected' : ''}`} onClick={() => toggleChoice(index)} key={option}>
+          return <button className={`answer-option ${selected ? 'selected' : ''}`} aria-pressed={selected} onClick={() => toggleChoice(index)} key={option}>
             <span className="answer-marker">{question.kind === 'multiple' && selected ? '✓' : ''}</span>{option}
           </button>;
         })}
     </div>}
     {question.kind === 'number' && <input className="number-answer" inputMode="numeric" value={answerText} onChange={(event) => setAnswerText(event.target.value)} placeholder="Введи число" />}
     {question.kind === 'self-check' && <><textarea className="free-answer" value={answerText} onChange={(event) => setAnswerText(event.target.value)} placeholder="Напиши свой ответ" rows={5} />{selfCheckVisible && <div className="self-check"><strong>Проверь, есть ли в ответе:</strong><ul>{question.checklist.map((item) => <li key={item}>{item}</li>)}</ul></div>}</>}
-    {result && question.kind !== 'self-check' && <div className={`feedback ${result}`}><strong>{result === 'correct' ? (solved ? 'Уже выполнено' : `Верно · +${question.points} очков`) : 'Пока не так'}</strong><p>{result === 'correct' ? question.explanation : 'Проверь ответ и попробуй ещё раз — очки не списываются.'}</p></div>}
+    {result && question.kind !== 'self-check' && <div className={`feedback ${result}`} role="status"><strong>{result === 'correct' ? (solved ? 'Уже выполнено' : `Верно · +${question.points} очков`) : 'Пока не так'}</strong><p>{result === 'correct' ? question.explanation : 'Проверь ответ и попробуй ещё раз — очки не списываются.'}</p></div>}
     {!solved && question.kind !== 'self-check' && <button className="check-button" disabled={!canCheck} onClick={check}>{result === 'wrong' ? 'Попробовать ещё раз' : 'Проверить'}</button>}
     {!solved && question.kind === 'self-check' && (selfCheckVisible ? <button className="check-button" onClick={() => { setResult('correct'); onCorrect(); }}>Я сверил(а) ответ · +{question.points}</button> : <button className="check-button" disabled={!canCheck} onClick={check}>Показать чек-лист</button>)}
-    {solved && question.kind === 'self-check' && <div className="feedback correct"><strong>Уже выполнено</strong><p>Самопроверка отмечена.</p></div>}
+    {solved && question.kind === 'self-check' && <div className="feedback correct" role="status"><strong>Уже выполнено</strong><p>Самопроверка отмечена.</p></div>}
   </article>;
 }
 
@@ -370,7 +366,7 @@ function SettingsScreen({ profile, onSave, onBack }: { profile: Profile; onSave:
   const earnedPoints = [...allParagraphs.flatMap((paragraph) => paragraph.questions), ...controlWork1.variants.flatMap((variant) => variant.questions)].filter((q) => profile.earnedQuestionIds.includes(q.id)).reduce((sum, q) => sum + q.points, 0);
   const studySavings = Math.floor(earnedPoints / 500) * 500;
   const submit = (event: FormEvent) => { event.preventDefault(); onSave({ ...profile, ...draft, goalAmount: Math.max(0, draft.goalAmount), externalSavings: Math.max(0, draft.externalSavings) }); onBack(); };
-  return <main className="settings-shell"><header className="detail-header"><button className="back-button" onClick={onBack}>←</button><span>Цель и накопления</span><span /></header><form className="settings-form" onSubmit={submit}><p className="lead">Настройки хранятся только на этом устройстве.</p><label>Название цели<input value={draft.goalName} onChange={(e) => setDraft({ ...draft, goalName: e.target.value })} /></label><label>Сумма цели, ₽<input inputMode="numeric" type="number" min="0" value={draft.goalAmount} onChange={(e) => setDraft({ ...draft, goalAmount: Number(e.target.value) })} /></label><label>Уже накоплено из других источников, ₽<input inputMode="numeric" type="number" min="0" value={draft.externalSavings} onChange={(e) => setDraft({ ...draft, externalSavings: Number(e.target.value) })} /></label><section className="study-savings"><span>Заработано учёбой</span><strong>{formatMoney(studySavings)}</strong><small>500 очков = 500 ₽. Повторное выполнение не приносит новых очков.</small></section><button className="primary-button" type="submit">Сохранить</button></form></main>;
+  return <main className="settings-shell"><header className="detail-header"><button className="back-button" aria-label="Назад" onClick={onBack}>←</button><span>Цель и накопления</span><span /></header><form className="settings-form" onSubmit={submit}><p className="lead">Настройки хранятся только на этом устройстве.</p><label>Название цели<input value={draft.goalName} onChange={(e) => setDraft({ ...draft, goalName: e.target.value })} /></label><label>Сумма цели, ₽<input inputMode="numeric" type="number" min="0" value={draft.goalAmount} onChange={(e) => setDraft({ ...draft, goalAmount: Number(e.target.value) })} /></label><label>Уже накоплено из других источников, ₽<input inputMode="numeric" type="number" min="0" value={draft.externalSavings} onChange={(e) => setDraft({ ...draft, externalSavings: Number(e.target.value) })} /></label><section className="study-savings"><span>Заработано учёбой</span><strong>{formatMoney(studySavings)}</strong><small>500 очков = 500 ₽. Повторное выполнение не приносит новых очков.</small></section><button className="primary-button" type="submit">Сохранить</button></form></main>;
 }
 
 export default App;

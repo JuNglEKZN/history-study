@@ -26,6 +26,18 @@ def sections(page, course_title):
     page.locator(".preparation-card summary").first.click()
     expect(page.locator(".preparation-card").first.locator(".preparation-answer")).not_to_be_visible()
     no_overflow(page)
+    assert page.locator(".idea p").first.evaluate("el => parseFloat(getComputedStyle(el).fontSize) >= 16")
+
+def hero_layout(page):
+    page.evaluate("document.fonts.ready")
+    expect(page.locator(".hero-card h2")).to_be_visible()
+    assert page.evaluate('document.fonts.check("italic 900 40px Comic", "Сегодня")')
+    assert page.evaluate('document.fonts.check("400 16px Golos", "История")')
+    assert page.locator(".hero-card .speech-bubble").evaluate(
+        "el => el.getBoundingClientRect().bottom < el.nextElementSibling.getBoundingClientRect().top"
+    ), "Question bubble overlaps CTA"
+    assert page.locator(".hero-card").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    no_overflow(page)
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH", "/usr/bin/chromium"), args=["--no-sandbox"])
@@ -45,6 +57,7 @@ with sync_playwright() as pw:
         if telegram: assert page.evaluate("tgCalls") == ["ready", "expand"]
         no_overflow(page)
         initial_points = page.locator(".goal-pill").inner_text()
+        hero_layout(page)
         for course, count, chapters in [("Всеобщая история", 21, 6), ("История России", 26, 4)]:
             page.get_by_role("button", name=course, exact=True).click()
             page.get_by_role("button", name="Темы", exact=False).click()
@@ -62,6 +75,11 @@ with sync_playwright() as pw:
                 page.locator(".topic-row").nth(i).click()
                 sections(page, course)
                 page.get_by_role("button", name="Назад").click()
+                # Every lesson title must fit the reusable comic panel too.
+                if width < 500:
+                    page.get_by_role("button", name="Сегодня", exact=True).click()
+                    hero_layout(page)
+                    page.get_by_role("button", name="Темы", exact=True).click()
             # Next/previous across chapter boundaries, and source links on time scale.
             page.locator(".topic-row").nth(3 if course == "Всеобщая история" else 7).click()
             old_title = page.locator(".detail-content h1").inner_text()
